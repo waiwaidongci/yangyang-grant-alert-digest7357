@@ -1,7 +1,7 @@
 """Commit personalized digest receipts and retain ordered, replayable delivery history."""
 import json
 
-from . import notices, profiles, ranking
+from . import merges, notices, profiles, ranking
 
 
 def configure(db):
@@ -43,7 +43,10 @@ def current_plan(db, profile, time):
     slot = profiles.slot(profile, time)
     used = slot_used(db, subscriber, slot)
     if profile["active"]:
-        report = ranking.plan(notices.current(db, time), profile, seen(db, subscriber), time, allow_new=not used)
+        report = merges.plan_report(
+            db, notices.current(db, time), profile, seen(db, subscriber), time,
+            allow_new=not used,
+        )
     else:
         report = {"items": [], "not_selected": 0, "eligible_new": 0, "corrections": 0,
                   "withdrawals": 0, "excluded": {}}

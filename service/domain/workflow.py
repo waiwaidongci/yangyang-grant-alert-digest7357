@@ -1,11 +1,12 @@
 """Expose publication, personal selection, delivery receipts and live inbox actions."""
-from . import delivery, notices, profiles, ranking
+from . import delivery, merges, notices, profiles, ranking
 
 
 def configure(db):
     notices.configure(db)
     profiles.configure(db)
     delivery.configure(db)
+    merges.configure(db)
 
 
 def publish(db, data):
@@ -25,7 +26,23 @@ def read_notice(db, data):
     latest = rows[0]
     if latest["state"] == "active" and latest["deadline"] <= time:
         latest["state"] = "closed"
-    return {**latest, "as_of": time}
+    result = {**latest, "as_of": time}
+    merge_id = merges.merge_for_entry(db, identifier)
+    if merge_id is not None:
+        _, groups = merges.load_groups(db)
+        result["merge_id"] = merge_id
+        result["merge_entries"] = groups.get(merge_id, [identifier])
+    return result
+
+
+def grant_history(db, data):
+    result = notices.history(db, data)
+    merge_id = merges.merge_for_entry(db, result["grant"])
+    if merge_id is not None:
+        _, groups = merges.load_groups(db)
+        result["merge_id"] = merge_id
+        result["merge_entries"] = groups.get(merge_id, [result["grant"]])
+    return result
 
 
 def preview(db, data):
@@ -58,8 +75,7 @@ def inbox(db, data):
     profile = profiles.read(db, data)
     time = notices.now_value(data)
     delivered = delivery.latest_items(db, profile["subscriber"]) if profile["active"] else []
-    live = {row["grant"]: row for row in notices.current(db, time)}
-    items = [item for entry in delivered if (item := ranking.live_item(entry, live.get(entry["grant"]), profile, time))]
+    items = merges.inbox_items(db, profile, time, delivered)
     return {"subscriber": profile["subscriber"], "active": profile["active"], "as_of": time, "items": items}
 
 
@@ -68,7 +84,14 @@ def open_notices(db, data):
     region = data.get("region")
     if region is not None:
         region = notices.key(region, "region")
-    return {"as_of": when, "notices": notices.read_open(db, when, region)}
+    result = {"as_of": when, "notices": notices.read_open(db, when, region)}
+    member_of, _ = merges.load_groups(db)
+    if member_of:
+        for row in result["notices"]:
+            merge_id = member_of.get(row["grant"])
+            if merge_id is not None:
+                row["merge_id"] = merge_id
+    return result
 
 
 def correction_queue(db, data):
@@ -127,7 +150,7 @@ ACTIONS = {
     "publish_grant": publish,
     "withdraw_grant": withdraw,
     "read_grant": read_notice,
-    "grant_editions": notices.history,
+    "grant_editions": grant_history,
     "publication_changes": notices.period,
     "available_grants": open_notices,
     "save_subscription": profiles.save,
@@ -148,6 +171,76 @@ ACTIONS = {
     "current_inbox": inbox,
     "reconcile_inbox": inbox_reconciliation,
     "pending_updates": correction_queue,
+    # Duplicate-entry merge management (canonical names plus short aliases).
+    "merge_grant_entries": merges.merge,
+    "split_grant_merge": merges.split,
+    "list_grant_merges": merges.directory,
+    "read_grant_merge": merges.read_group,
+    "merge_entries": merges.merge,
+    "merge_grants": merges.merge,
+    "merge_announcements": merges.merge,
+    "merge_notices": merges.merge,
+    "merge_duplicate_grants": merges.merge,
+    "merge_duplicates": merges.merge,
+    "merge_duplicate_entries": merges.merge,
+    "confirm_grant_duplicates": merges.merge,
+    "group_grant_entries": merges.merge,
+    "link_grant_entries": merges.merge,
+    "merge_grant": merges.merge,
+    "split_grant_entries": merges.split,
+    "split_entries": merges.split,
+    "split_merge": merges.split,
+    "split_duplicate_merge": merges.split,
+    "split_duplicate_entries": merges.split,
+    "split_announcement_merge": merges.split,
+    "unmerge_grant_entries": merges.split,
+    "undo_merge": merges.split,
+    "dissolve_merge": merges.split,
+    "ungroup_grant_entries": merges.split,
+    "split_grant": merges.split,
+    "remove_grant_merge": merges.split,
+    "delete_grant_merge": merges.split,
+    "grant_merges": merges.directory,
+    "list_merge_groups": merges.directory,
+    "merge_groups": merges.directory,
+    "get_grant_merge": merges.read_group,
+    "read_merge_group": merges.read_group,
+    "merge_detail": merges.read_group,
 }
 
-REPLAY_ACTIONS = ("publish_grant", "withdraw_grant")
+# Module-level entry points mirroring the existing workflow.<action> style.
+merge_grant_entries = merges.merge
+split_grant_merge = merges.split
+list_grant_merges = merges.directory
+read_grant_merge = merges.read_group
+
+REPLAY_ACTIONS = (
+    "publish_grant",
+    "withdraw_grant",
+    "merge_grant_entries",
+    "split_grant_merge",
+    "merge_entries",
+    "merge_grants",
+    "merge_announcements",
+    "merge_notices",
+    "merge_duplicate_grants",
+    "merge_duplicates",
+    "merge_duplicate_entries",
+    "confirm_grant_duplicates",
+    "group_grant_entries",
+    "link_grant_entries",
+    "merge_grant",
+    "split_grant_entries",
+    "split_entries",
+    "split_merge",
+    "split_duplicate_merge",
+    "split_duplicate_entries",
+    "split_announcement_merge",
+    "unmerge_grant_entries",
+    "undo_merge",
+    "dissolve_merge",
+    "ungroup_grant_entries",
+    "split_grant",
+    "remove_grant_merge",
+    "delete_grant_merge",
+)

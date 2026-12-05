@@ -1,0 +1,134 @@
+[
+  {
+    "action": "save_subscription",
+    "data": {
+      "subscriber": "merge-coop",
+      "version": 1,
+      "regions": ["north-district"],
+      "applicants": ["cooperative"],
+      "topics": ["workshops", "accessibility"],
+      "priority_topics": ["workshops"],
+      "muted_topics": [],
+      "cadence": "daily",
+      "max_items": 5
+    },
+    "expect": {"version": 1, "active": true}
+  },
+  {
+    "action": "publish_grant",
+    "data": {
+      "grant": "entry-a",
+      "version": 1,
+      "publisher": "civic-fund",
+      "effective": "2026-12-01T08:00:00Z",
+      "title": "Alpha workshop entry",
+      "description": "First portal for the same community funding round.",
+      "region": "north-district",
+      "deadline": "2026-12-20T08:00:00Z",
+      "max_amount": 2000,
+      "topics": ["workshops"],
+      "applicants": ["cooperative"]
+    },
+    "expect": {"version": 1, "state": "active"}
+  },
+  {
+    "action": "publish_grant",
+    "data": {
+      "grant": "entry-c",
+      "version": 1,
+      "publisher": "civic-fund",
+      "effective": "2026-12-01T08:00:00Z",
+      "title": "Gamma access workshop entry",
+      "description": "Second portal publishing the identical funding round.",
+      "region": "north-district",
+      "deadline": "2026-12-08T08:00:00Z",
+      "max_amount": 3000,
+      "topics": ["workshops", "accessibility"],
+      "applicants": ["cooperative"]
+    },
+    "expect": {"version": 1, "state": "active"}
+  },
+  {
+    "action": "merge_grant_entries",
+    "data": {
+      "merge_id": "same-fund",
+      "entries": ["entry-a", "entry-c"]
+    },
+    "expect": {"merge_id": "same-fund", "status": "merged", "entry_count": 2, "already": false}
+  },
+  {
+    "action": "preview_digest",
+    "data": {"subscriber": "merge-coop", "as_of": "2026-12-01T12:00:00Z"},
+    "expect": {"eligible_new": 1, "not_selected": 0, "corrections": 0, "withdrawals": 0}
+  },
+  {
+    "action": "deliver_digest",
+    "data": {
+      "subscriber": "merge-coop",
+      "digest": "merge-first",
+      "as_of": "2026-12-01T12:00:00Z"
+    },
+    "expect": {"replayed": false, "withdrawals": 0, "corrections": 0, "slot": "day:2026-12-01"}
+  },
+  {
+    "action": "withdraw_grant",
+    "data": {
+      "grant": "entry-c",
+      "version": 2,
+      "publisher": "civic-fund",
+      "effective": "2026-12-03T08:00:00Z",
+      "reason": "The portal entry was closed and moved to the other channel."
+    },
+    "expect": {"version": 2, "state": "withdrawn"}
+  },
+  {
+    "action": "deliver_digest",
+    "data": {
+      "subscriber": "merge-coop",
+      "digest": "reissue",
+      "as_of": "2026-12-03T08:00:00Z"
+    },
+    "expect": {"replayed": false, "withdrawals": 0, "corrections": 0}
+  },
+  {
+    "action": "split_grant_merge",
+    "data": {"merge_id": "same-fund"},
+    "expect": {"status": "split", "split": true, "entries": ["entry-a", "entry-c"]}
+  },
+  {
+    "action": "list_grant_merges",
+    "data": {},
+    "expect": {"count": 0}
+  },
+  {
+    "action": "digest_receipt",
+    "data": {"subscriber": "merge-coop", "digest": "merge-first"},
+    "expect": {"digest": "merge-first", "subscriber": "merge-coop"}
+  },
+  {
+    "action": "audit_digest_sources",
+    "data": {
+      "subscriber": "merge-coop",
+      "digest": "merge-first",
+      "as_of": "2026-12-04T08:00:00Z"
+    },
+    "expect": {"as_of": "2026-12-04T08:00:00Z", "subscriber": "merge-coop"}
+  },
+  {
+    "action": "deliver_digest",
+    "data": {
+      "subscriber": "merge-coop",
+      "digest": "post-split",
+      "as_of": "2026-12-04T08:00:00Z"
+    },
+    "expect": {"replayed": false, "withdrawals": 1, "corrections": 0}
+  },
+  {
+    "action": "subscription_ledger",
+    "data": {"subscriber": "merge-coop"},
+    "expect": {
+      "receipts": 3,
+      "delivered": {"new": 2, "corrections": 0, "withdrawals": 1}
+    }
+  }
+]
